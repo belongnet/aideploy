@@ -73,14 +73,13 @@ export const VALID_RUNTIMES = ['openclaw', 'hermes'] as const;
 export const VALID_CLOUDS = ['do'] as const;
 export const VALID_CHANNELS = ['telegram'] as const;
 
-/** Node floor per design doc: clear error, not a stack trace. */
+/** Keep this in sync with package.json's Node engine requirement. */
 export function assertNodeVersion(versionString: string = process.versions.node): void {
   const major = Number(versionString.split('.')[0]);
-  const minor = Number(versionString.split('.')[1] ?? 0);
-  if (major < 18 || (major === 18 && minor < 3)) {
+  if (major < 22) {
     throw new UserError(
-      `aideploy requires Node 18.3 or newer (found ${versionString}). ` +
-        'Install a current Node from https://nodejs.org and re-run.'
+      `aideploy requires Node 22 or newer (found ${versionString}). ` +
+        'Install a current Node.js LTS release from https://nodejs.org and re-run.'
     );
   }
 }

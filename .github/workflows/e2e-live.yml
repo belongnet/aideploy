@@ -34,7 +34,7 @@ jobs:
       provider: ${{ steps.contract.outputs.provider }}
       version: ${{ steps.contract.outputs.version }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - name: select the bounded coverage slot
         id: contract
         env:
@@ -77,10 +77,10 @@ jobs:
       max-parallel: 1
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0, pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0, pinned
         with:
-          node-version: 22
+          node-version: 24
 
       - name: install the exact released npm tarball without lifecycle scripts
         id: artifact
@@ -120,7 +120,7 @@ jobs:
       - name: export Tailscale cleanup handle before running the release
         id: key_artifact
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # pinned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, pinned
         with:
           name: tailscale-key-${{ matrix.runtime }}
           path: ${{ runner.temp }}/tailscale-cleanup/key-id
@@ -137,7 +137,7 @@ jobs:
           exit 1
 
       - name: connect the E2E runner to the tailnet
-        uses: tailscale/github-action@6cae46e2d796f265265cfcf628b72a32b4d7cade # pinned
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0, pinned
         with:
           oauth-client-id: ${{ secrets.E2E_TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.E2E_TS_OAUTH_CLIENT_SECRET }}
@@ -330,7 +330,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - name: exact-tag provider sweep and zero-billable-resource proof
         env:
           DIGITALOCEAN_TOKEN: ${{ secrets.E2E_DO_TOKEN }}
@@ -349,9 +349,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - name: retrieve the pre-execution cleanup handle
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # pinned
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2, pinned
         with:
           name: tailscale-key-${{ matrix.runtime }}
           path: ${{ runner.temp }}/tailscale-cleanup

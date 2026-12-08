@@ -237,7 +237,7 @@ smoke_hermes() {
   [ "$source_url" = "https://codeload.github.com/NousResearch/hermes-agent/tar.gz/$source_commit" ]
   [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
   [[ "$image" =~ @sha256:[a-f0-9]{64}$ ]]
-  grep -Fq -- "--branch '\"\$source_commit\"'" "$RUNTIME_ROOT/bootstrap.sh"
+  grep -Fq -- '--non-interactive --commit "$source_commit"' "$RUNTIME_ROOT/bootstrap.sh"
   grep -Fq 'git -C /home/aideploy/.hermes/hermes-agent rev-parse HEAD' "$RUNTIME_ROOT/bootstrap.sh"
   HERMES_OPEN_WEBUI_IMAGE="$image" \
   HERMES_GATEWAY_TOKEN=smoke-token \
@@ -291,9 +291,8 @@ smoke_hermes() {
     source_archive="$HERMES_SMOKE_ARCHIVE"
   fi
 
-  # This image is digest-pinned and contains only the Python runtime. Installing
-  # the API-server extra from the exact source archive proves the gateway can
-  # import, bind, and answer health checks without any provider credentials.
+  # Use the pinned source's locked dependencies on the Python minor Hermes
+  # uses in production. The gateway must start without provider credentials.
   docker run --rm \
     -e API_SERVER_ENABLED=true \
     -e API_SERVER_HOST=127.0.0.1 \
@@ -305,7 +304,7 @@ smoke_hermes() {
     -e TIRITH_ENABLED=false \
     -v "$source_archive:/tmp/hermes-source.tgz:ro" \
     --entrypoint /bin/sh \
-    python@sha256:9d3abd9fc11d06998ccdbdd93b4dd49b5ad7d67fcbbc11c016eb0eb2c2194891 \
+    ghcr.io/astral-sh/uv:0.13.5-python3.14-trixie-slim@sha256:d8e732839dfc4225a1ff698803b478b2223c05636c055d3add41ab9dbec0f315 \
     -ceu '
       mkdir -p "$HOME" "$HERMES_HOME" /tmp/hermes-source
       python - <<'"'"'PY'"'"'
@@ -331,23 +330,10 @@ with tarfile.open(archive, "r:gz") as bundle:
             raise SystemExit("source archive attempts path traversal")
         bundle.extract(member, destination, filter="data")
 PY
-      python -m venv /tmp/hermes-venv
-      installed=false
-      for install_attempt in 1 2 3; do
-        # A timed-out wheel must not poison the next attempt. The source archive
-        # is checksum-pinned separately; transient dependency bytes are not.
-        if PIP_DEFAULT_TIMEOUT=180 PIP_NO_CACHE_DIR=1 \
-          /tmp/hermes-venv/bin/pip install \
-            --disable-pip-version-check --retries 8 \
-            -e "/tmp/hermes-source[homeassistant]"; then
-          installed=true
-          break
-        fi
-        echo "Hermes dependency install attempt $install_attempt failed; retrying" >&2
-        sleep $((install_attempt * 5))
-      done
-      [ "$installed" = true ]
-      /tmp/hermes-venv/bin/hermes gateway run >/tmp/hermes-gateway.log 2>&1 &
+      cd /tmp/hermes-source
+      UV_HTTP_TIMEOUT=180 UV_HTTP_RETRIES=8 uv sync --locked --no-default-groups \
+        --no-managed-python --python /usr/local/bin/python3 --extra telegram
+      .venv/bin/hermes gateway run >/tmp/hermes-gateway.log 2>&1 &
       gateway_pid=$!
       cleanup_gateway() {
         kill -TERM "$gateway_pid" 2>/dev/null || true
@@ -359,7 +345,7 @@ PY
           cat /tmp/hermes-gateway.log >&2
           exit 1
         fi
-        if /tmp/hermes-venv/bin/python - <<'"'"'PY'"'"' >/dev/null 2>&1
+        if .venv/bin/python - <<'"'"'PY'"'"' >/dev/null 2>&1
 from urllib.request import Request, urlopen
 
 request = Request(

@@ -185,7 +185,7 @@ function signalChildGroup(
   child.kill(signal);
 }
 
-/** True when a system `tofu` exists and matches the pinned minor version. */
+/** Accept stable system binaries on the pinned minor at or above its patch level. */
 export async function compatibleSystemTofu(
   manifest: TofuManifest,
   exec: typeof execCommand = execCommand,
@@ -193,11 +193,14 @@ export async function compatibleSystemTofu(
 ): Promise<string | null> {
   try {
     const { stdout } = await exec('tofu', ['version', '-json'], { signal });
-    const version = JSON.parse(stdout).terraform_version ?? JSON.parse(stdout).version;
+    const versionInfo = JSON.parse(stdout);
+    const version = versionInfo.terraform_version ?? versionInfo.version;
     if (typeof version === 'string') {
-      const [maj, min] = version.split('.');
-      const [pmaj, pmin] = manifest.version.split('.');
-      if (maj === pmaj && min === pmin) return 'tofu';
+      const installed = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+      const [major, minor, patch] = manifest.version.split('.');
+      if (installed && installed[1] === major && installed[2] === minor && Number(installed[3]) >= Number(patch)) {
+        return 'tofu';
+      }
     }
     return null;
   } catch (error) {

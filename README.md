@@ -76,8 +76,9 @@ source checkout and labels the future `npx` form as unavailable.
 
 ### Before you deploy
 
-Run the CLI on **macOS or Linux** (amd64 or arm64) with Node.js 18.3 or newer
-and [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
+Run the CLI on **macOS or Linux** (amd64 or arm64) with Node.js 22 or newer
+and [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/).
+Node.js 24 LTS is recommended.
 Windows is not yet supported because safe OpenTofu interruption depends on
 POSIX process groups. You also need four credentials:
 
@@ -88,17 +89,18 @@ POSIX process groups. You also need four credentials:
 4. A one-off Tailscale auth key with **Reusable disabled**.
 
 Install Tailscale on the laptop or phone that will open the agent, sign it into
-the same tailnet, enable MagicDNS and HTTPS certificates, then run the beta from
-the tagged source release:
+the same tailnet, and enable MagicDNS and HTTPS certificates. Run the beta from
+the tagged source release. Set `AIDEPLOY_RELEASE` to select another published
+tag. [GitHub releases](https://github.com/belongnet/aideploy/releases)
 
 ```bash
 (
 set -Eeuo pipefail
 
-git clone --branch v0.4.2-beta.5 --depth 1 https://github.com/belongnet/aideploy.git
+release="${AIDEPLOY_RELEASE:-v0.4.2-beta.10}"
+git clone --branch "$release" --depth 1 https://github.com/belongnet/aideploy.git
 cd aideploy
 
-release=v0.4.2-beta.5
 digest_dir="$(mktemp -d)"
 manifest="$digest_dir/aideploy-base-$release.manifest.json"
 bundle="$manifest.sigstore.json"
@@ -198,9 +200,9 @@ checkmark.
 | **OpenClaw** | Multi-agent gateway and browser UI | Beta | Beta |
 | **Hermes Agent** | Fast single-agent runtime with skill workspace | Beta | Beta, default |
 
-OpenClaw boots from the signed aideploy wrapper image. Hermes downloads a
-commit-specific source archive and refuses to install if its SHA-256 differs
-from the reviewed manifest.
+OpenClaw boots from the signed aideploy wrapper image. Hermes verifies the
+installer's SHA-256 against the manifest, installs the pinned source commit,
+and checks the resulting checkout.
 
 ### AI providers
 
@@ -292,11 +294,11 @@ the selected customer cloud.
 - Public releases include deterministic source archives, manifests, SHA-256
   values, and keyless Sigstore bundles.
 
-Verify the beta.5 release manifest, then verify the exact OpenClaw image digest
+Verify the release manifest, then verify the exact OpenClaw image digest
 recorded in it:
 
 ```bash
-release=v0.4.2-beta.5
+release="${AIDEPLOY_RELEASE:-v0.4.2-beta.10}"
 release_dir="$(mktemp -d)"
 base="https://github.com/belongnet/aideploy/releases/download/$release/aideploy-base-$release.manifest.json"
 curl -fsSL "$base" -o "$release_dir/manifest.json"

@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
         with:
           fetch-depth: 0
       - run: ./scripts/verify-public-history.sh
@@ -25,19 +25,25 @@ jobs:
           python3 -m unittest scripts/publication-guard/test_scan.py -v
 
   cli:
-    name: cli (${{ matrix.os }})
+    name: cli (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14]
+        include:
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: macos-14
+            node: 24
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0, pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0, pinned
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: cli/package-lock.json
       - run: npm ci
@@ -51,7 +57,7 @@ jobs:
       - run: npm run test:package
         working-directory: cli
       - name: Test the zero-secret command builder
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: npm --prefix web test
 
   dashboard:
@@ -64,10 +70,10 @@ jobs:
       matrix:
         package: [dashboard, master-dashboard]
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0, pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0, pinned
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: stack/${{ matrix.package }}/package-lock.json
       - run: npm ci
@@ -86,7 +92,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - name: Build the shipped Python agent image
         run: docker build --tag aideploy-agent-reference:ci stack/agent
       - name: Run the agent unit tests in the shipped image
@@ -114,8 +120,13 @@ jobs:
       matrix:
         module: [digitalocean, aws, gcp, azure, self-host-digitalocean]
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+      - name: Read the bundled OpenTofu version
+        id: tofu-version
+        run: printf 'version=%s\n' "$(jq -er .version cli/assets/opentofu.json)" >> "$GITHUB_OUTPUT"
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2, pinned
+        with:
+          tofu_version: ${{ steps.tofu-version.outputs.version }}
       - run: tofu fmt -check -recursive
         working-directory: terraform/${{ matrix.module }}
       - run: tofu init -backend=false -input=false && tofu validate -no-color
@@ -133,7 +144,7 @@ jobs:
       matrix:
         runtime: [openclaw, hermes]
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - name: Run credential-free pull request smoke
         if: github.event_name == 'pull_request'
         run: ./cli/scripts/runtime-smoke.sh ${{ matrix.runtime }}
@@ -151,7 +162,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - run: ./cli/scripts/backup-smoke.sh
       - run: ./cli/scripts/tailscale-archive-smoke.sh
       - run: ./cli/scripts/bake-tofu-checksums.sh --check
@@ -162,7 +173,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # pinned
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - name: shellcheck every shipped shell entry point
         run: find cli/scripts stack/runtime scripts -type f -name '*.sh' -print0 | xargs -0 shellcheck -S warning
       - name: actionlint every public workflow

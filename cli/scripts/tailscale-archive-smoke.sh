@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-version="1.98.8"
+version="1.106.4"
 machine="$(uname -m)"
 case "$machine" in
   x86_64 | amd64)
     arch="amd64"
-    expected="3a55b5900dd7e11e09b6c74d1e46d223d549dfbefbdc1f044a8ab7bdbafb933c"
+    expected="b2ed0c7b6109669d690ceef57e9112a0fc24f45c5cafacdc2ae999a91d1050f1"
     ;;
   aarch64 | arm64)
     arch="arm64"
-    expected="53eb3ce89d062fd34e393d24a6c8ec08c769fede8eb77fe9c6e347ad4ae00f84"
+    expected="60f9338104b1fef6cb1a9bfc2343ada46af245f31ec725851df267b8fa4d987d"
     ;;
   armv7l | armv7)
     arch="arm"
-    expected="3de36af9fa58f465113bc7cfce7cdb5eb7fc2d99d24b48febd819672916b58ac"
+    expected="6ecc5b5f00c904fb2d43c4cde328093e7fce112f3b4a844012d455dc4671550a"
     ;;
   *)
     echo "Unsupported Tailscale smoke architecture: $machine" >&2

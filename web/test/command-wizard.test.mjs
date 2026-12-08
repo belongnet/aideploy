@@ -106,11 +106,11 @@ test('uses immutable Node 24-native GitHub Pages actions and least-privilege dep
   const externalActions = [...workflow.matchAll(/uses:\s+([^\s#]+)/g)].map((match) => match[1]);
 
   assert.deepEqual(externalActions, [
-    'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd',
-    'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
+    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+    'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
     'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d',
     'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9',
-    'actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128',
+    'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346',
   ]);
   assert.ok(externalActions.every((action) => /@[a-f0-9]{40}$/.test(action)));
   assert.match(workflow, /permissions: \{\}/);

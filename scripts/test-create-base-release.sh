@@ -42,8 +42,9 @@ jq -e \
    .sourceTreeSha == $tree and
    .runtimeImages.openclaw == $digest' \
   "$tmp/out-a/$stem.manifest.json" >/dev/null
-tar -tzf "$tmp/out-a/$stem.tgz" | grep -Fxq "$stem/VERSION"
-tar -tzf "$tmp/out-a/$stem.tgz" | grep -Fxq "$stem/stack/runtime.txt"
+archive_contents="$(tar -tzf "$tmp/out-a/$stem.tgz")"
+grep -Fxq "$stem/VERSION" <<<"$archive_contents"
+grep -Fxq "$stem/stack/runtime.txt" <<<"$archive_contents"
 
 printf 'corruption' >>"$tmp/out-a/$stem.tgz"
 if (cd "$tmp/out-a" && shasum -a 256 -c "$stem.sha256") >/dev/null 2>&1; then
