@@ -1,8 +1,8 @@
-FROM node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
 WORKDIR /app
 
-RUN npm install -g @tobilu/qmd@2.5.3
+RUN npm install -g @tobilu/qmd@2.9.0
 
 COPY server.js ./server.js
 
