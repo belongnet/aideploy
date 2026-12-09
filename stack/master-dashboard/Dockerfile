@@ -1,5 +1,5 @@
 # ── Build stage ───────────────────────────────────────────────
-FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS builder
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS builder
 
 WORKDIR /app
 
@@ -10,17 +10,18 @@ COPY . .
 RUN npm run build
 
 # ── Runtime stage ─────────────────────────────────────────────
-FROM node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
 
 WORKDIR /app
 
-# Copy standalone output
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/public ./public
+RUN addgroup -S openclaw && adduser -S openclaw -G openclaw \
+    && chown openclaw:openclaw /app
 
-RUN addgroup -S openclaw && adduser -S openclaw -G openclaw
-RUN chown -R openclaw:openclaw /app
+# Set ownership as the files are copied to avoid a second layer of app files.
+COPY --from=builder --chown=openclaw:openclaw /app/.next/standalone ./
+COPY --from=builder --chown=openclaw:openclaw /app/.next/static ./.next/static
+COPY --from=builder --chown=openclaw:openclaw /app/public ./public
+
 USER openclaw
 
 ENV NODE_ENV=production

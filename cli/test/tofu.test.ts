@@ -31,12 +31,12 @@ describe('platformKey', () => {
 });
 
 describe('compatibleSystemTofu', () => {
-  it('accepts a same-minor system binary', async () => {
-    const exec = jest.fn(async () => ({ stdout: '{"terraform_version":"1.10.9"}', code: 0 })) as any;
+  it.each(['1.10.3', '1.10.9'])('accepts system OpenTofu %s at or above the pinned patch', async (version) => {
+    const exec = jest.fn(async () => ({ stdout: JSON.stringify({ terraform_version: version }), code: 0 }));
     expect(await compatibleSystemTofu(manifest(), exec)).toBe('tofu');
   });
-  it('rejects a different-minor system binary', async () => {
-    const exec = jest.fn(async () => ({ stdout: '{"terraform_version":"1.8.0"}', code: 0 })) as any;
+  it.each(['1.8.0', '1.10.2', '1.10.4-rc1'])('rejects incompatible system OpenTofu %s', async (version) => {
+    const exec = jest.fn(async () => ({ stdout: JSON.stringify({ terraform_version: version }), code: 0 }));
     expect(await compatibleSystemTofu(manifest(), exec)).toBeNull();
   });
   it('returns null when tofu is absent', async () => {

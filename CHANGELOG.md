@@ -4,6 +4,20 @@ All notable public releases are documented here. GitHub Releases carry the
 commit-by-commit notes, signed hosted-build source assets, and the exact npm
 tarball when npm publishing is enabled.
 
+## [0.4.2-beta.10] - 2026-12-08
+
+### Changed
+
+- New self-host deployments use OpenClaw 2026.12.5, Hermes 1.0.0, Open WebUI
+  0.14.0, and Tailscale 1.106.4. The Hermes setup uses the pinned source
+  commit and keeps Telegram tool progress enabled.
+- The CLI requires Node.js 22 or newer and provisions with OpenTofu 1.13.11
+  and updated DigitalOcean and random providers. Signed release verification
+  uses Cosign 3.
+- Updated the reference dashboard, Python, QMD, and PostgreSQL dependencies.
+  Copying the dashboard files with their runtime ownership saves 35–38 MB
+  per image.
+
 ## [0.4.2-beta.9] - 2026-09-10
 
 ### Fixed

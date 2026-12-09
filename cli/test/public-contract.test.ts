@@ -174,9 +174,11 @@ describe('published deployment contract', () => {
     expect(statusServer).toContain('HTTPStatus.SERVICE_UNAVAILABLE');
     expect(statusServer).toContain('Cache-Control');
     expect(statusServer).not.toContain('config.json');
-    expect(bootstrap).toContain('local version="1.98.8"');
+    const tailscaleSmoke = text(join(publicRoot, 'cli/scripts/tailscale-archive-smoke.sh'));
+    for (const [pin] of tailscaleSmoke.matchAll(/(?:version|expected)="[^"]+"/g)) {
+      expect(bootstrap).toContain(pin);
+    }
     expect(bootstrap).toContain('tailscale_${version}_${arch}.tgz');
-    expect(bootstrap).toContain('3a55b5900dd7e11e09b6c74d1e46d223d549dfbefbdc1f044a8ab7bdbafb933c');
     expect(bootstrap).not.toContain('https://tailscale.com/install.sh');
     expect(bootstrap).toContain('node /app/openclaw.mjs agent');
     expect(bootstrap).toContain('--local');
@@ -216,18 +218,24 @@ describe('published deployment contract', () => {
     expect(hermesManifest.sourceArchiveUrl).toContain(`/${hermesManifest.sourceCommit}`);
     expect(hermesManifest.sourceArchiveSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(hermesManifest.sourceFallbackArchiveSha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(bootstrap).toContain("--branch '\"$source_commit\"'");
-    expect(bootstrap).toContain('git -C "$install_dir" fetch --depth 1 origin "$HERMES_SOURCE_COMMIT"');
-    expect(bootstrap).toContain('git -C "$install_dir" checkout --detach FETCH_HEAD');
-    expect(bootstrap).toContain('local version="1.3.14"');
+    expect(bootstrap).toContain('bash "$installer" --non-interactive --commit "$source_commit"');
+    expect(bootstrap).toContain('git -C /home/aideploy/.hermes/hermes-agent rev-parse HEAD');
+    expect(bootstrap).toContain('local version="1.4.5"');
     expect(bootstrap).toContain('if [ "$installed_version" = "$version" ]');
     expect(bootstrap).toContain('bun-v${version}/bun-linux-${arch}.zip');
-    expect(bootstrap).toContain('951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f');
-    expect(bootstrap).toContain('a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b');
+    expect(bootstrap).toContain('94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb');
+    expect(bootstrap).toContain('18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84');
     expect(bootstrap).not.toContain('https://bun.sh/install');
+    expect(bootstrap.indexOf('  install_hermes_runtime_dependencies\n')).toBeGreaterThan(
+      bootstrap.indexOf('install_hermes()'),
+    );
+    expect(bootstrap.indexOf('  install_hermes_runtime_dependencies\n')).toBeLessThan(
+      bootstrap.indexOf('bash "$installer" --non-interactive --commit "$source_commit"'),
+    );
     for (const browserDependency of [
       'fonts-noto-color-emoji',
       'libasound2t64',
+      'libatomic1',
       'libatk-bridge2.0-0t64',
       'libatk1.0-0t64',
       'libatspi2.0-0t64',
@@ -554,7 +562,7 @@ describe('public workflows', () => {
     expect(smoke).toContain(
       'Authorization: Bearer $AIDEPLOY_GITHUB_TOKEN',
     );
-    expect(smoke).toContain('PIP_NO_CACHE_DIR=1');
+    expect(smoke).toContain('UV_HTTP_TIMEOUT=180 UV_HTTP_RETRIES=8 uv sync --locked');
     expect(smoke).not.toContain('trap cleanup EXIT');
     expect(smoke).toContain('Hermes gateway boot smoke: PASS');
   });
@@ -740,7 +748,7 @@ esac
       const end = nextJob === -1 ? undefined : start + marker.length + nextJob;
       return yaml.slice(start, end);
     };
-    const setupNode = 'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020'; // v7.0.0
+    const setupNode = 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'; // v7.2.0
     const setupOpenTofu =
       'opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4'; // v2.0.2
     const setupActionRefs = (yaml: string): string[] =>

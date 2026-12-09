@@ -1,4 +1,4 @@
-FROM pgvector/pgvector:pg16@sha256:ad2e18408bf447f62092a8a5259e7df10505c5a0360bd1a1853ac8b8b0763da2
+FROM pgvector/pgvector:pg16-bookworm@sha256:074426f828739ebf16d1f67451d784117337662be1b699f255346cfbfbb7f281
 
 # Copy initialization scripts (run in alphabetical order)
 COPY init.sql /docker-entrypoint-initdb.d/01-init.sql

@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 describe('assertNodeVersion', () => {
-  it('rejects Node below the 18.3 floor with instructions, not a stack trace', () => {
-    expect(() => assertNodeVersion('16.20.0')).toThrow(/requires Node 18\.3/);
-    expect(() => assertNodeVersion('18.2.0')).toThrow(UserError);
+  it('rejects Node below the 22 floor with upgrade instructions', () => {
+    expect(() => assertNodeVersion('20.20.2')).toThrow(UserError);
+    expect(() => assertNodeVersion('21.7.3')).toThrow(/requires Node 22/);
   });
-  it('accepts current Node', () => {
-    expect(() => assertNodeVersion('18.3.0')).not.toThrow();
-    expect(() => assertNodeVersion('22.18.0')).not.toThrow();
+  it('accepts supported Node LTS releases', () => {
+    expect(() => assertNodeVersion('22.0.0')).not.toThrow();
+    expect(() => assertNodeVersion('24.23.0')).not.toThrow();
   });
 });
 

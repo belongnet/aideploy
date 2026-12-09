@@ -90,7 +90,7 @@ install_common_packages() {
 }
 
 install_bun() {
-  local version="1.3.14"
+  local version="1.4.5"
   local installed_version machine arch expected archive extract binary
   installed_version="$(sudo -u aideploy -H env PATH=/home/aideploy/.bun/bin:/usr/local/bin:/usr/bin:/bin \
     bun --version 2>/dev/null || true)"
@@ -102,11 +102,11 @@ install_bun() {
   case "$machine" in
     x86_64 | amd64)
       arch="x64"
-      expected="951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f"
+      expected="94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
       ;;
     aarch64 | arm64)
       arch="aarch64"
-      expected="a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b"
+      expected="18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84"
       ;;
     *)
       echo "[aideploy] Unsupported architecture for Bun: $machine" >&2
@@ -135,12 +135,13 @@ install_bun() {
   rm -rf "$archive" "$extract"
 }
 
-install_gstack_browser_dependencies() {
-  status "running" "gstack_dependencies" "Installing browser dependencies for gstack"
+install_hermes_runtime_dependencies() {
+  status "running" "gstack_dependencies" "Installing runtime and browser dependencies for Hermes and gstack"
   export DEBIAN_FRONTEND=noninteractive
   apt-get install -y -qq \
     fonts-noto-color-emoji \
     libasound2t64 \
+    libatomic1 \
     libatk-bridge2.0-0t64 \
     libatk1.0-0t64 \
     libatspi2.0-0t64 \
@@ -160,21 +161,21 @@ install_gstack_browser_dependencies() {
 }
 
 install_tailscale() {
-  local version="1.98.8"
+  local version="1.106.4"
   local machine arch expected archive extract source_dir
   machine="$(uname -m)"
   case "$machine" in
     x86_64 | amd64)
       arch="amd64"
-      expected="3a55b5900dd7e11e09b6c74d1e46d223d549dfbefbdc1f044a8ab7bdbafb933c"
+      expected="b2ed0c7b6109669d690ceef57e9112a0fc24f45c5cafacdc2ae999a91d1050f1"
       ;;
     aarch64 | arm64)
       arch="arm64"
-      expected="53eb3ce89d062fd34e393d24a6c8ec08c769fede8eb77fe9c6e347ad4ae00f84"
+      expected="60f9338104b1fef6cb1a9bfc2343ada46af245f31ec725851df267b8fa4d987d"
       ;;
     armv7l | armv7)
       arch="arm"
-      expected="3de36af9fa58f465113bc7cfce7cdb5eb7fc2d99d24b48febd819672916b58ac"
+      expected="6ecc5b5f00c904fb2d43c4cde328093e7fce112f3b4a844012d455dc4671550a"
       ;;
     *)
       echo "[aideploy] Unsupported architecture for Tailscale: $machine" >&2
@@ -835,6 +836,7 @@ install_hermes() {
     kimi) model="kimi-for-coding" ;;
   esac
 
+  install_hermes_runtime_dependencies
   status "running" "hermes_install" "Installing the pinned Hermes release"
   id aideploy >/dev/null 2>&1 || useradd -m -s /bin/bash aideploy
   usermod -aG docker aideploy
@@ -851,26 +853,9 @@ install_hermes() {
   printf '%s  %s\n' "$install_sha" "$installer" | sha256sum -c -
   chmod 755 "$installer"
 
-  # Seed the install directory from the immutable commit. The upstream
-  # installer accepts a branch/ref but uses `git clone --branch` for a fresh
-  # directory, which cannot address a raw commit. Pre-seeding makes its update
-  # path check out and pull this exact commit without ever executing a tag tip.
-  sudo -u aideploy -H env HERMES_SOURCE_REPO="$source_repo" HERMES_SOURCE_COMMIT="$source_commit" bash -lc '
-    set -Eeuo pipefail
-    install_dir=/home/aideploy/.hermes/hermes-agent
-    install -d -m 700 "$install_dir"
-    git init "$install_dir"
-    if git -C "$install_dir" remote get-url origin >/dev/null 2>&1; then
-      git -C "$install_dir" remote set-url origin "$HERMES_SOURCE_REPO"
-    else
-      git -C "$install_dir" remote add origin "$HERMES_SOURCE_REPO"
-    fi
-    git -C "$install_dir" fetch --depth 1 origin "$HERMES_SOURCE_COMMIT"
-    git -C "$install_dir" checkout --detach FETCH_HEAD
-    test "$(git -C "$install_dir" rev-parse HEAD)" = "$HERMES_SOURCE_COMMIT"
-  '
-  sudo -u aideploy -H env HERMES_INSTALL_SCRIPT="$installer" bash -lc \
-    'set -Eeuo pipefail; export HERMES_HOME=/home/aideploy/.hermes; export HERMES_INSTALL_DIR=/home/aideploy/.hermes/hermes-agent; export PATH=/home/aideploy/.local/bin:$PATH; bash "$HERMES_INSTALL_SCRIPT" --skip-setup --branch '"$source_commit"' --dir "$HERMES_INSTALL_DIR"'
+  sudo -u aideploy -H env HERMES_REPO_URL="$source_repo" \
+    bash "$installer" --non-interactive --commit "$source_commit" \
+    --hermes-home /home/aideploy/.hermes --dir /home/aideploy/.hermes/hermes-agent
   rm -f "$installer"
   local installed_commit
   installed_commit="$(sudo -u aideploy -H git -C /home/aideploy/.hermes/hermes-agent rev-parse HEAD)"
@@ -880,7 +865,6 @@ install_hermes() {
   fi
 
   install_bun
-  install_gstack_browser_dependencies
 
   status "running" "gstack_fetch" "Fetching the pinned gstack release"
   sudo -u aideploy -H env GSTACK_REPO="$gstack_repo" GSTACK_COMMIT="$gstack_commit" bash -lc '
@@ -933,7 +917,7 @@ install_hermes() {
     export PATH=/home/aideploy/.local/bin:$PATH
     hermes config set terminal.backend local
     hermes config set terminal.cwd /home/aideploy/workspace
-    hermes config set display.tool_progress all
+    hermes config set display.platforms.telegram.tool_progress all
     hermes config set model '"$model"'
     if [ '"$provider"' = kimi ]; then
       hermes config set model.provider anthropic

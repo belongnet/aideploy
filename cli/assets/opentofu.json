@@ -1,16 +1,16 @@
 {
-  "version": "1.10.3",
+  "version": "1.13.11",
   "baseUrl": "https://github.com/opentofu/opentofu/releases/download",
   "sha256": {
-    "darwin_arm64": "7bde01d7e42f79dde85730cec928fad3c45468bdaef0a6ffa41fd49945dc2dc4",
-    "darwin_amd64": "a083ce25bd564c730af187777aa76206b55fdfa77ff865e869d731c70cd67dcf",
-    "linux_arm64": "7011e9da95299dc8f8eaf4a54ebe066982ead04de778505dfbcaf406de25519a",
-    "linux_amd64": "acf330602ec6ae29ba68dd5d8eb1f645811ae9809231ecdccd4774b21d5c79bc"
+    "darwin_arm64": "4566b9368d342ea4761705f2b617a05af78fac37970aa9e7b572bd5027c50449",
+    "darwin_amd64": "52cb9745f7d2c0c60429afa2f775c5462345baed6888168c1df42b8ac32d873e",
+    "linux_arm64": "9ac9aba534832edfa9d667a818841374ec04c3355dd22d746fc3ca66a50f4c6a",
+    "linux_amd64": "3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba"
   },
   "checksumsSource": {
-    "asset": "tofu_1.10.3_SHA256SUMS",
-    "sha256": "87b26bef9590483ee3979d4da0ebde5fef9b2bcaa5c1607a27590b775f07f0cc",
-    "reviewedAt": "2026-07-19",
-    "note": "Archive and checksum-file digests reviewed against immutable GitHub release asset metadata."
+    "asset": "tofu_1.13.11_SHA256SUMS",
+    "sha256": "c111f1402c4a0184b8a79976822026f2674a56bc55d6f6dc4242beddc414e024",
+    "reviewedAt": "2026-12-08",
+    "note": "Archive digests and the downloaded checksum file were compared with upstream GitHub release asset metadata."
   }
 }
