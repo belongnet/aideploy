@@ -63,6 +63,18 @@ test('accepts every published choice and rejects anything outside the allowlists
   );
 });
 
+test('a select name is not reused as another form element id', async () => {
+  const html = await read('web/index.html');
+  const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
+  const selectNames = [...form.matchAll(/<select\b[^>]*\bname="([^"]+)"/g)].map((match) => match[1]);
+  const ids = [...form.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+
+  assert.ok(selectNames.includes('region'));
+  for (const name of selectNames) {
+    assert.ok(!ids.includes(name), `${name} is both a select name and an element id`);
+  }
+});
+
 test('round-trips shareable choice URLs and fails closed to defaults', () => {
   const selected = { cloud: 'do', runtime: 'openclaw', region: 'fra1', channel: 'telegram' };
   assert.deepEqual(choicesFromSearch(choicesToSearch(selected)), selected);
