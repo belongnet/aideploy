@@ -86,13 +86,38 @@ jobs:
         id: artifact
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           set -Eeuo pipefail
           artifact_dir="$RUNNER_TEMP/aideploy-release"
           install_dir="$RUNNER_TEMP/aideploy-install"
           mkdir -p "$artifact_dir" "$install_dir"
-          npm pack --silent --json "aideploy@$RELEASE_VERSION" \
-            --pack-destination "$artifact_dir" > "$artifact_dir/pack.json"
+          # The registry package is published only when AIDEPLOY_PUBLISH_NPM is
+          # enabled. Until then, pack this exact checkout and pin the image
+          # already released for this version.
+          if ! npm pack --silent --json "aideploy@$RELEASE_VERSION" \
+            --pack-destination "$artifact_dir" > "$artifact_dir/pack.json"; then
+            echo "aideploy@$RELEASE_VERSION is not on the npm registry; packing this checkout against the released image."
+            rm -rf "$artifact_dir"
+            mkdir -p "$artifact_dir" "$RUNNER_TEMP/digests"
+            cli/scripts/vendor-assets.sh
+            owner="$GITHUB_REPOSITORY_OWNER"
+            token="$(curl -fsSL "https://ghcr.io/token?service=ghcr.io&scope=repository:${owner}/aideploy-openclaw-runtime:pull" | jq -er .token)"
+            digest="$(curl -fsSL -D - -o /dev/null \
+              -H "Authorization: Bearer ${token}" \
+              -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+              "https://ghcr.io/v2/${owner}/aideploy-openclaw-runtime/manifests/v${RELEASE_VERSION}" \
+              | awk 'tolower($1)=="docker-content-digest:" {digest=$2} END {print digest}' | tr -d '\r')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s\n' "$digest" > "$RUNNER_TEMP/digests/openclaw-runtime"
+            cli/scripts/pin-image-digests.sh "$RUNNER_TEMP/digests"
+            npm --prefix cli ci
+            npm --prefix cli run build
+            (
+              cd cli
+              npm pack --json --pack-destination "$artifact_dir" > "$artifact_dir/pack.json"
+            )
+          fi
           tarball="$(find "$artifact_dir" -maxdepth 1 -type f -name 'aideploy-*.tgz' -print -quit)"
           test -n "$tarball"
           npm install --ignore-scripts --no-audit --no-fund --prefix "$install_dir" "$tarball"
