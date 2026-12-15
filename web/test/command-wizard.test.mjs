@@ -63,6 +63,14 @@ test('accepts every published choice and rejects anything outside the allowlists
   );
 });
 
+test('applying a choice checks a radio instead of rewriting every radio value', async () => {
+  const app = await read('web/app.js');
+  const apply = app.slice(app.indexOf('function applyChoices'), app.indexOf('function render'));
+  assert.match(apply, /control instanceof RadioNodeList/);
+  assert.match(apply, /else control\.value = value/);
+  assert.doesNotMatch(apply, /HTMLInputElement/);
+});
+
 test('a select name is not reused as another form element id', async () => {
   const html = await read('web/index.html');
   const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
