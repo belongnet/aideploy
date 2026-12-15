@@ -52,11 +52,23 @@ function selectedChoices() {
   return normalizeChoices(values);
 }
 
+function controlsNamed(name) {
+  const control = form.elements.namedItem(name);
+  // A section id that matches a control name makes namedItem return every
+  // match, including the fieldset. Setting RadioNodeList.value only updates
+  // radios, so a select in that group would keep its markup default and the
+  // next render would overwrite the shared URL.
+  if (control instanceof RadioNodeList) return [...control];
+  return control ? [control] : [];
+}
+
 function applyChoices(choices) {
   for (const [name, value] of Object.entries(choices)) {
-    const control = form.elements.namedItem(name);
-    if (control instanceof RadioNodeList) control.value = value;
-    else if (control instanceof HTMLSelectElement) control.value = value;
+    for (const control of controlsNamed(name)) {
+      if (control instanceof HTMLSelectElement || control instanceof HTMLInputElement) {
+        control.value = value;
+      }
+    }
   }
 }
 
