@@ -689,6 +689,9 @@ esac
     expect(e2e).not.toContain('E2E_TS_KEY');
     expect(e2e).not.toContain('aideploy@latest');
     expect(e2e).toContain('npm pack --silent --json "aideploy@$RELEASE_VERSION"');
+    expect(e2e).toContain('packing this checkout against the released image');
+    expect(e2e).toContain('aideploy-openclaw-runtime/manifests/v${RELEASE_VERSION}');
+    expect(e2e).toContain('cli/scripts/pin-image-digests.sh');
     expect(e2e).toContain('verify OpenClaw private browser sign-in, pairing, and live model response');
     expect(e2e).toContain('openclaw.control.token.v1:');
     expect(e2e).toContain('$dashboard_url/_aideploy/status');
