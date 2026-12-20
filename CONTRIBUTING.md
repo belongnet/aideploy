@@ -39,7 +39,7 @@ python3 scripts/publication-guard/scan.py --repo . --all-refs
 
 CI on pull requests is credential-free by design: lint, unit tests,
 `tofu validate`, an OpenClaw boot smoke, and an exact-source Hermes gateway
-boot/health smoke. Live deploys run only on trusted triggers from maintainers.
+boot/health smoke. Maintainers start the live E2E workflow manually in the protected `e2e` environment.
 
 Before your first push, install the repository's pre-push publication check:
 
@@ -67,4 +67,4 @@ required automated safety boundary for solo-maintainer operation.
 ## Reporting bugs
 
 Use the issue templates. For the golden path, include the CLI's printed
-deploy-id and the failing step; `aideploy doctor` output helps.
+deploy-id and the failing step; `node cli/dist/index.js doctor` output from the source checkout helps.

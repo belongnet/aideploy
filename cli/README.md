@@ -5,8 +5,11 @@ DigitalOcean account. Both runtime choices are currently beta.
 The CLI supports macOS and Linux on amd64 and arm64; Windows is not yet
 supported because graceful OpenTofu interruption requires POSIX process groups.
 
+Version `0.4.2-beta.10` is unpublished on npm. Build the signed release and
+run the commands below from its checkout. [Signed source install](https://github.com/belongnet/aideploy#install-from-signed-source)
+
 ```bash
-npx aideploy up
+node cli/dist/index.js up
 ```
 
 The command validates the required DigitalOcean, AI-provider, Telegram, and
@@ -20,13 +23,14 @@ disabled; the VM erases it from runtime config immediately after joining the
 tailnet.
 
 ```bash
-npx aideploy down <deploy-id>
-npx aideploy doctor
+node cli/dist/index.js down <deploy-id>
+# With DIGITALOCEAN_TOKEN already set in your environment:
+node cli/dist/index.js doctor
 ```
 
-Resume and teardown must use the same CLI version that created the deployment;
-the completion output prints the exact teardown command. Upgrades are blue/green
-with a new deploy ID rather than in-place VM replacement.
+Use the source checkout for the CLI version that created the deployment when
+resuming or tearing it down. The beta’s printed npm teardown command requires
+a published npm release. Blue/green upgrades use a new deploy ID.
 
 After a successful teardown, the CLI scrubs local browser credentials,
 cloud/AI/messaging credentials, OpenTofu state, and provider cache, retaining

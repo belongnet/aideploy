@@ -1,11 +1,6 @@
-# Live E2E against the exact npm version declared by the protected branch.
-# Scheduled runs exercise both runtimes and rotate providers every week, so all
-# six runtime/provider pairs are covered within three weeks. Trusted triggers
-# only: fork pull requests can never reach these credentials.
+# Maintainer-dispatched live E2E against the exact version of the checkout.
 name: e2e-live
 on:
-  schedule:
-    - cron: '17 6 * * 1' # Monday 06:17 UTC
   workflow_dispatch:
     inputs:
       runtime:
@@ -14,7 +9,7 @@ on:
         options: [both, openclaw, hermes]
         default: both
       provider:
-        description: AI provider (rotate follows the scheduled cadence)
+        description: AI provider (rotate selects by ISO week)
         type: choice
         options: [rotate, openai, anthropic, kimi]
         default: rotate
@@ -65,8 +60,40 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Testing aideploy@$version with $provider across $REQUESTED_RUNTIME"
 
-  deploy-answer-destroy:
+  preflight:
     needs: prepare
+    runs-on: ubuntu-latest
+    environment: e2e
+    permissions:
+      contents: read
+    outputs:
+      attempt: ${{ steps.settings.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+        with:
+          persist-credentials: false
+      - name: validate settings for the selected provider
+        id: settings
+        env:
+          REQUESTED_PROVIDER: ${{ needs.prepare.outputs.provider }}
+          E2E_DO_TOKEN: ${{ secrets.E2E_DO_TOKEN }}
+          E2E_TS_OAUTH_CLIENT_ID: ${{ secrets.E2E_TS_OAUTH_CLIENT_ID }}
+          E2E_TS_OAUTH_CLIENT_SECRET: ${{ secrets.E2E_TS_OAUTH_CLIENT_SECRET }}
+          E2E_TG_TOKEN: ${{ secrets.E2E_TG_TOKEN }}
+          E2E_TG_CHAT_ID: ${{ secrets.E2E_TG_CHAT_ID }}
+          E2E_TG_API_ID: ${{ secrets.E2E_TG_API_ID }}
+          E2E_TG_API_HASH: ${{ secrets.E2E_TG_API_HASH }}
+          E2E_TG_SESSION: ${{ secrets.E2E_TG_SESSION }}
+          E2E_OPENAI_CREDENTIAL: ${{ needs.prepare.outputs.provider == 'openai' && secrets.E2E_OPENAI_CREDENTIAL || '' }}
+          E2E_ANTHROPIC_CREDENTIAL: ${{ needs.prepare.outputs.provider == 'anthropic' && secrets.E2E_ANTHROPIC_CREDENTIAL || '' }}
+          E2E_KIMI_CREDENTIAL: ${{ needs.prepare.outputs.provider == 'kimi' && secrets.E2E_KIMI_CREDENTIAL || '' }}
+        run: |
+          set -Eeuo pipefail
+          bash cli/scripts/e2e-live-preflight.sh "$REQUESTED_PROVIDER"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  deploy-answer-destroy:
+    needs: [prepare, preflight]
     runs-on: ubuntu-latest
     environment: e2e
     permissions:
@@ -77,6 +104,14 @@ jobs:
       max-parallel: 1
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
+      - name: require preflight to have passed on this attempt
+        env:
+          PREFLIGHT_ATTEMPT: ${{ needs.preflight.outputs.attempt }}
+        run: |
+          if [ "$PREFLIGHT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo '::error::Re-run all jobs or dispatch a new run to validate settings for this attempt.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0, pinned
         with:
@@ -142,23 +177,34 @@ jobs:
           TS_OAUTH_CLIENT_SECRET: ${{ secrets.E2E_TS_OAUTH_CLIENT_SECRET }}
         run: cli/scripts/tailscale-e2e-auth-key.sh mint
 
+      - name: check whether minting produced a cleanup handle
+        id: tailscale_handle
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/tailscale-cleanup/key-id" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: export Tailscale cleanup handle before running the release
         id: key_artifact
+        if: always() && steps.tailscale_handle.outputs.exists == 'true'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, pinned
         with:
-          name: tailscale-key-${{ matrix.runtime }}
+          name: tailscale-key-${{ github.run_attempt }}-${{ matrix.runtime }}
           path: ${{ runner.temp }}/tailscale-cleanup/key-id
           if-no-files-found: error
           retention-days: 1
 
       - name: fail closed if the cleanup handle could not be isolated
-        if: steps.key_artifact.outcome != 'success'
+        if: always() && steps.tailscale_handle.outputs.exists == 'true' && steps.key_artifact.outcome != 'success'
         env:
           TS_OAUTH_CLIENT_ID: ${{ secrets.E2E_TS_OAUTH_CLIENT_ID }}
           TS_OAUTH_CLIENT_SECRET: ${{ secrets.E2E_TS_OAUTH_CLIENT_SECRET }}
         run: |
-          cli/scripts/tailscale-e2e-auth-key.sh revoke "${{ steps.tailscale.outputs.key_id }}"
+          set -Eeuo pipefail
+          key_id="$(tr -d '\r\n' < "$RUNNER_TEMP/tailscale-cleanup/key-id")"
+          cli/scripts/tailscale-e2e-auth-key.sh revoke "$key_id"
           exit 1
 
       - name: connect the E2E runner to the tailnet
@@ -168,16 +214,22 @@ jobs:
           oauth-secret: ${{ secrets.E2E_TS_OAUTH_CLIENT_SECRET }}
           tags: tag:ci
 
-      - name: validate the selected provider credential exists
-        env:
-          AI_KEY: ${{ needs.prepare.outputs.provider == 'openai' && secrets.E2E_OPENAI_CREDENTIAL || needs.prepare.outputs.provider == 'anthropic' && secrets.E2E_ANTHROPIC_CREDENTIAL || secrets.E2E_KIMI_CREDENTIAL }}
-        run: test -n "$AI_KEY"
+      - name: record the DigitalOcean deployment attempt for isolated cleanup
+        run: printf '%s\n' "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/digitalocean-attempt"
+
+      - name: persist the DigitalOcean cleanup marker before calling up
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, pinned
+        with:
+          name: digitalocean-attempt-${{ github.run_attempt }}-${{ matrix.runtime }}
+          path: ${{ runner.temp }}/digitalocean-attempt
+          if-no-files-found: error
+          retention-days: 1
 
       - name: deploy from a clean directory with no workspace-local state
         id: deploy
         env:
           AIDEPLOY_HOME: ${{ runner.temp }}/aideploy-home-${{ matrix.runtime }}
-          AIDEPLOY_AI_KEY: ${{ needs.prepare.outputs.provider == 'openai' && secrets.E2E_OPENAI_CREDENTIAL || needs.prepare.outputs.provider == 'anthropic' && secrets.E2E_ANTHROPIC_CREDENTIAL || secrets.E2E_KIMI_CREDENTIAL }}
+          AIDEPLOY_AI_KEY: ${{ needs.prepare.outputs.provider == 'openai' && secrets.E2E_OPENAI_CREDENTIAL || needs.prepare.outputs.provider == 'anthropic' && secrets.E2E_ANTHROPIC_CREDENTIAL || needs.prepare.outputs.provider == 'kimi' && secrets.E2E_KIMI_CREDENTIAL || '' }}
           AIDEPLOY_AI_PROVIDER: ${{ needs.prepare.outputs.provider }}
           AIDEPLOY_TG_TOKEN: ${{ secrets.E2E_TG_TOKEN }}
           AIDEPLOY_TG_USER_ID: ${{ secrets.E2E_TG_CHAT_ID }}
@@ -328,7 +380,7 @@ jobs:
         run: ./stack/scripts/e2e-telegram-probe.sh "adp-e2e-${{ matrix.runtime }}-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: destroy through the same exact release and prove local scrubbing
-        if: always() && steps.artifact.outcome == 'success'
+        if: always() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure' || steps.deploy.outcome == 'cancelled')
         env:
           AIDEPLOY_HOME: ${{ runner.temp }}/aideploy-home-${{ matrix.runtime }}
           DIGITALOCEAN_TOKEN: ${{ secrets.E2E_DO_TOKEN }}
@@ -345,26 +397,8 @@ jobs:
 
   provider-cleanup:
     name: provider-cleanup (${{ matrix.runtime }})
-    if: always()
-    needs: [prepare, deploy-answer-destroy]
-    runs-on: ubuntu-latest
-    environment: e2e
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
-      - name: exact-tag provider sweep and zero-billable-resource proof
-        env:
-          DIGITALOCEAN_TOKEN: ${{ secrets.E2E_DO_TOKEN }}
-        run: cli/scripts/digitalocean-e2e-cleanup.sh "adp-e2e-${{ matrix.runtime }}-${{ github.run_id }}-${{ github.run_attempt }}"
-
-  revoke-tailscale-key:
-    name: revoke-tailscale-key (${{ matrix.runtime }})
-    if: always()
-    needs: [prepare, deploy-answer-destroy]
+    if: always() && needs.preflight.result == 'success' && needs.deploy-answer-destroy.result != 'skipped'
+    needs: [prepare, preflight, deploy-answer-destroy]
     runs-on: ubuntu-latest
     environment: e2e
     permissions:
@@ -375,12 +409,46 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+      - name: check for this attempt's cleanup artifact
+        id: cleanup_artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: digitalocean-attempt-${{ github.run_attempt }}-${{ matrix.runtime }}
+        run: bash cli/scripts/e2e-live-cleanup-artifact.sh "$ARTIFACT_NAME"
+      - name: exact-tag provider sweep and zero-billable-resource proof
+        if: steps.cleanup_artifact.outputs.exists == 'true'
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.E2E_DO_TOKEN }}
+        run: cli/scripts/digitalocean-e2e-cleanup.sh "adp-e2e-${{ matrix.runtime }}-${{ github.run_id }}-${{ github.run_attempt }}"
+
+  revoke-tailscale-key:
+    name: revoke-tailscale-key (${{ matrix.runtime }})
+    if: always() && needs.preflight.result == 'success' && needs.deploy-answer-destroy.result != 'skipped'
+    needs: [prepare, preflight, deploy-answer-destroy]
+    runs-on: ubuntu-latest
+    environment: e2e
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned
+      - name: check for this attempt's cleanup artifact
+        id: cleanup_artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: tailscale-key-${{ github.run_attempt }}-${{ matrix.runtime }}
+        run: bash cli/scripts/e2e-live-cleanup-artifact.sh "$ARTIFACT_NAME"
       - name: retrieve the pre-execution cleanup handle
+        if: steps.cleanup_artifact.outputs.exists == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2, pinned
         with:
-          name: tailscale-key-${{ matrix.runtime }}
+          name: tailscale-key-${{ github.run_attempt }}-${{ matrix.runtime }}
           path: ${{ runner.temp }}/tailscale-cleanup
       - name: revoke the per-run key from an isolated job
+        if: steps.cleanup_artifact.outputs.exists == 'true'
         env:
           TS_OAUTH_CLIENT_ID: ${{ secrets.E2E_TS_OAUTH_CLIENT_ID }}
           TS_OAUTH_CLIENT_SECRET: ${{ secrets.E2E_TS_OAUTH_CLIENT_SECRET }}

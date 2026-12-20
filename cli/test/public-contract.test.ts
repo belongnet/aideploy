@@ -382,6 +382,11 @@ describe('public workflows', () => {
     expect(selfHost).toContain('`--yes-telemetry` or `--no-telemetry`');
     expect(selfHost).toContain('`/v2/account` must identify the same account UUID');
     expect(selfHost).toContain('original one-off Tailscale key saved in');
+    for (const guide of [readme, cliReadme, selfHost, text(join(publicRoot, 'docs/upgrade.md'))]) {
+      expect(guide).not.toMatch(/^\s*npx aideploy\b/m);
+    }
+    expect(selfHost).toContain('node cli/dist/index.js down <deploy-id>');
+    expect(readme).toContain('All 18 historical runs');
   });
 
   it('fails the README quick start closed before executing unverified source', () => {
@@ -499,7 +504,7 @@ describe('public workflows', () => {
       rmSync(logPath, { force: true });
       const verified = run(expectedCommit, expectedTree);
       expect(verified.status).toBe(0);
-      expect(executionLog()).toBe('vendor\npin\nnpm\nnpm\ndeploy\n');
+      expect(executionLog()).toBe('vendor\npin\nnpm\nnpm\n');
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }

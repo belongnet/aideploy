@@ -39,11 +39,9 @@ mint() {
     -H 'Content-Type: application/json' \
     --data "$payload" \
     "$API_ROOT/tailnet/-/keys")"
-  key_id="$(jq -er '.id | select(type == "string" and length > 0)' <<<"$response")"
-  auth_key="$(jq -er '.key | select(type == "string" and startswith("tskey-"))' <<<"$response")"
+  key_id="$(jq -er '.id | select(type == "string" and test("^[A-Za-z0-9_-]+$"))' <<<"$response")"
 
-  # Export the cleanup handle before the credential so an interrupted caller
-  # can still revoke a key that was successfully created.
+  # Save the cleanup handle even if the returned credential fails validation.
   printf 'key_id=%s\n' "$key_id" >>"$GITHUB_OUTPUT"
   if [ -n "${TAILSCALE_KEY_ID_FILE:-}" ]; then
     umask 077
@@ -51,6 +49,7 @@ mint() {
     printf '%s\n' "$key_id" >"$TAILSCALE_KEY_ID_FILE.tmp.$$"
     mv "$TAILSCALE_KEY_ID_FILE.tmp.$$" "$TAILSCALE_KEY_ID_FILE"
   fi
+  auth_key="$(jq -er '.key | select(type == "string" and startswith("tskey-"))' <<<"$response")"
   printf '::add-mask::%s\n' "$auth_key"
   printf 'auth_key=%s\n' "$auth_key" >>"$GITHUB_OUTPUT"
 }

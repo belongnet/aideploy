@@ -11,8 +11,8 @@
 **aideploy is the deployment and operations layer for private AI agents.** It
 turns a cloud account, an AI provider, a messaging channel, and a Tailscale
 network into a working [OpenClaw](https://github.com/openclaw/openclaw) or
-Hermes Agent deployment—with live readiness proof, private browser access,
-backups, diagnostics, and deterministic teardown.
+Hermes Agent deployment with readiness checks, private browser access,
+backups, diagnostics, and teardown.
 
 Start with the public self-host kit in this repository, or use
 [aideploy.co](https://www.aideploy.co/?utm_source=github&utm_medium=readme&utm_campaign=public_launch)
@@ -49,7 +49,7 @@ managed operations.
 |---|---|---|
 | Where your agent runs | Your own cloud account | Your own cloud account or computer |
 | Best for | Developers who want full control | Individuals, teams, agencies, and fleet operators |
-| Setup | Source checkout today; `npx aideploy` after the npm beta is enabled | Guided web wizard and API |
+| Setup | Signed source checkout for v0.4.2-beta.10 | Guided web wizard and API |
 | Cloud | DigitalOcean golden path | DigitalOcean, OVHcloud, Google Cloud, AWS, and Scaleway adapters |
 | Runtime | OpenClaw or Hermes | OpenClaw or Hermes |
 | AI auth | OpenAI, Anthropic, or Kimi API key | ChatGPT and Claude connection flows plus OpenAI, Anthropic, Gemini, Kimi, and DeepSeek keys |
@@ -76,8 +76,8 @@ source checkout and labels the future `npx` form as unavailable.
 
 ### Before you deploy
 
-Run the CLI on **macOS or Linux** (amd64 or arm64) with Node.js 22 or newer
-and [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/).
+Run the CLI on **macOS or Linux** (amd64 or arm64) with Git, curl, Node.js 22 or newer,
+npm, and [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/).
 Node.js 24 LTS is recommended.
 Windows is not yet supported because safe OpenTofu interruption depends on
 POSIX process groups. You also need four credentials:
@@ -88,10 +88,15 @@ POSIX process groups. You also need four credentials:
    **@userinfobot**.
 4. A one-off Tailscale auth key with **Reusable disabled**.
 
-Install Tailscale on the laptop or phone that will open the agent, sign it into
-the same tailnet, and enable MagicDNS and HTTPS certificates. Run the beta from
-the tagged source release. Set `AIDEPLOY_RELEASE` to select another published
-tag. [GitHub releases](https://github.com/belongnet/aideploy/releases)
+Install Tailscale on the machine running the CLI, make sure `tailscale` is on
+your `PATH`, and sign in. Enable MagicDNS and HTTPS certificates on that
+tailnet, and sign any device that will open the agent into the same tailnet.
+
+### Install from signed source
+
+Version `0.4.2-beta.10` is available as a signed GitHub release and is unpublished
+on npm. The commands below verify and build the tagged source. Set
+`AIDEPLOY_RELEASE` to select another signed GitHub release tag. [GitHub releases](https://github.com/belongnet/aideploy/releases)
 
 ```bash
 (
@@ -144,15 +149,16 @@ GITHUB_REPOSITORY_OWNER=belongnet ./cli/scripts/pin-image-digests.sh "$digest_di
 
 npm --prefix cli ci
 npm --prefix cli run build
-node cli/dist/index.js up
 )
 ```
 
-The source setup is intentionally explicit until the npm publication gate is
-enabled. Once `aideploy` appears on npm, the equivalent command is:
+### Deploy from the checkout
 
 ```bash
-npx aideploy up
+cd aideploy
+node cli/dist/index.js up --runtime openclaw --region nyc3
+# Or choose Hermes
+# node cli/dist/index.js up --runtime hermes --region nyc3
 ```
 
 The CLI validates credentials, region, server size, Tailscale prerequisites,
@@ -162,8 +168,9 @@ selected runtime, waits for a live AI response and private HTTPS surface, and
 prints the browser sign-in plus a Telegram test.
 
 ```bash
-node cli/dist/index.js doctor             # find every aideploy-tagged resource
-node cli/dist/index.js down <deploy-id>   # destroy the deployment and scrub local secrets
+# From the checkout, with DIGITALOCEAN_TOKEN already set in your environment:
+node cli/dist/index.js doctor
+node cli/dist/index.js down <deploy-id>
 ```
 
 OpenClaw saves its private one-click sign-in; Hermes saves the owner login.
@@ -181,7 +188,7 @@ See the complete [self-host guide](./docs/self-host.md),
 
 | Provider | Public repository | Web wizard | Current status |
 |---|---|---|---|
-| **DigitalOcean** | Live CLI module | OAuth wizard | **Golden path; CI + live E2E** |
+| **DigitalOcean** | Live CLI module | OAuth wizard | **Self-host beta; CI smoke checks** |
 | **OVHcloud** | Not in the v1 CLI | Application credentials | Web wizard beta; production control plane runs on OVH |
 | **Google Cloud** | OpenTofu reference module | OAuth adapter | Web wizard beta; public module validate-only |
 | **AWS** | OpenTofu reference module | Access-key adapter | Web wizard beta; public module validate-only |
@@ -339,10 +346,12 @@ Report vulnerabilities privately through GitHub or
 
 ## Project status and history
 
-This is a public beta. The support labels above are contractual: DigitalOcean +
-Telegram is the self-host golden path, both runtimes boot in CI, and broader
-provider/channel support belongs to aideploy.co until it graduates into the
-public CLI.
+DigitalOcean and Telegram are the public self-host beta path. Pull request CI
+runs CLI tests, OpenTofu validation, and boot smoke checks for OpenClaw and
+Hermes. All 18 historical runs of the live E2E workflow stopped before
+deployment. The full DigitalOcean deploy, private access, Telegram reply, and
+teardown sequence remains unverified by live E2E. Maintainers can start that
+workflow manually in the protected `e2e` environment.
 
 The repository intentionally began with one clean, source-only root commit on
 August 24, 2026. Importing the private product monorepo's historical objects
