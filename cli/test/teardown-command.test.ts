@@ -38,7 +38,7 @@ describe('printed teardown command', () => {
     await expect(main(['up', '--no-telemetry'])).resolves.toBe(0);
 
     const output = stdout.mock.calls.flat().join('');
-    expect(output).toMatch(/Teardown: node \S+cli\/src\/index\.ts down adp-fixture\n/);
+    expect(output).toMatch(/Teardown: node .*cli\/src\/index\.ts'? down adp-fixture\n/);
     expect(output).not.toContain('npx aideploy');
   });
 

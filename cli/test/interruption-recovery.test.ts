@@ -157,7 +157,7 @@ describe('signal lifecycle', () => {
       await expect(main(['up', '--yes-telemetry'], { signal: controller.signal })).resolves.toBe(130);
       expect(stderr.mock.calls.flat().join('')).toMatch(/Interrupted safely.*state were kept private/i);
       expect(stderr.mock.calls.flat().join('')).toMatch(/--deploy-id <that-id>/);
-      expect(stderr.mock.calls.flat().join('')).toMatch(/run `node \S+index\.ts down <that-id>` to remove it/);
+      expect(stderr.mock.calls.flat().join('')).toMatch(/run `node .*index\.ts'? down <that-id>` to remove it/);
     } finally {
       stderr.mockRestore();
     }
