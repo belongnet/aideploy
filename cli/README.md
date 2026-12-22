@@ -12,10 +12,10 @@ run the commands below from its checkout. [Signed source install](https://github
 node cli/dist/index.js up
 ```
 
-The command validates the required DigitalOcean, AI-provider, Telegram, and
-Tailscale credentials; installs a checksum-verified OpenTofu binary; creates
-one VM; waits for a live model response; and prints the private Tailscale
-browser sign-in. It saves the corresponding OpenClaw sign-in URL or Hermes
+The command checks your DigitalOcean account and the format of the AI-provider,
+Telegram, and Tailscale credentials; installs a checksum-verified OpenTofu
+binary; creates one VM; waits for a live model response; and prints the private
+Tailscale browser sign-in. It saves the corresponding OpenClaw sign-in URL or Hermes
 owner credentials to `~/.aideploy/<deploy-id>/access.json` with mode `0600`.
 Treat that file as a secret; OpenClaw's sign-in must be opened again for each
 new browser tab/session. Use a one-off Tailscale auth key with **Reusable**

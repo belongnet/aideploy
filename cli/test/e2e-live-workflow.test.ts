@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +38,11 @@ function job(name: string): string {
   const match = workflow.match(new RegExp(`^  ${name}:\\n(?:^ {4}.*\\n|^\\n)*`, 'm'));
   expect(match).not.toBeNull();
   return match![0];
+}
+
+function stepScript(jobName: string, stepName: string): string {
+  const step = job(jobName).split(`- name: ${stepName}\n`)[1];
+  return step.split('        run: |\n')[1].split(/\n      - /)[0];
 }
 
 describe('live E2E preflight', () => {
@@ -114,6 +119,79 @@ describe('live E2E preflight', () => {
   });
 });
 
+describe('live E2E deployment', () => {
+  it.each([['', false], ['false', false], ['true', true]])(
+    'asks the npm registry only when this project publishes there (%s)',
+    (publish, asks) => {
+      expect(job('deploy-answer-destroy')).toContain('PUBLISH_NPM: ${{ vars.AIDEPLOY_PUBLISH_NPM }}');
+      const tmp = mkdtempSync(join(tmpdir(), 'aideploy-e2e-install-'));
+      const log = join(tmp, 'npm.log');
+      try {
+        writeFileSync(join(tmp, 'npm'), '#!/bin/bash\necho "$*" >> "$NPM_LOG"\nexit 1\n');
+        chmodSync(join(tmp, 'npm'), 0o755);
+        const script = stepScript(
+          'deploy-answer-destroy',
+          'install the exact released npm tarball without lifecycle scripts',
+        );
+        // The empty directory has no checkout scripts, so the step stops right after the choice.
+        const result = spawnSync('/bin/bash', ['-c', script], {
+          cwd: tmp,
+          encoding: 'utf8',
+          env: {
+            PATH: `${tmp}${delimiter}${process.env.PATH}`,
+            RUNNER_TEMP: tmp,
+            RELEASE_VERSION: '1.2.3',
+            GITHUB_REPOSITORY_OWNER: 'fixture',
+            PUBLISH_NPM: publish,
+            NPM_LOG: log,
+          },
+        });
+        expect(result.stdout).toContain('packing this checkout against the released image');
+        expect(existsSync(log) && readFileSync(log, 'utf8').includes('aideploy@1.2.3')).toBe(asks);
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each([0, 3])('keeps browser credentials out of the public log and the CLI exit status %i', (status) => {
+    const tmp = mkdtempSync(join(tmpdir(), 'aideploy-e2e-redact-'));
+    const cli = join(tmp, 'aideploy');
+    try {
+      writeFileSync(cli, `#!/bin/bash
+echo '✔ Deploy adp-fixture complete.'
+echo '  Browser sign-in: https://vm.example.ts.net/_aideploy/bootstrap?token=${dummy} (private via Tailscale HTTPS)'
+echo '  Browser password: ${dummy}'
+exit ${status}
+`);
+      chmodSync(cli, 0o755);
+      const script = stepScript(
+        'deploy-answer-destroy',
+        'deploy from a clean directory with no workspace-local state',
+      ).replaceAll('${{ matrix.runtime }}', 'openclaw');
+      const result = spawnSync('/bin/bash', ['-c', script], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, RUNNER_TEMP: tmp, DEPLOY_ID: 'adp-fixture', RELEASE_CLI: cli },
+      });
+      expect(result.status).toBe(status);
+      expect(result.stdout + result.stderr).not.toContain(dummy);
+      expect(result.stdout).toBe(
+        '✔ Deploy adp-fixture complete.\n' +
+        '  Browser sign-in: https://vm.example.ts.net/_aideploy/bootstrap?token=[redacted] (private via Tailscale HTTPS)\n' +
+        '  Browser password: [redacted]\n',
+      );
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('runs the runner-side OpenClaw client on the network that resolves the VM', () => {
+    const deployJob = job('deploy-answer-destroy');
+    expect(deployJob.match(/docker run /g)).toHaveLength(2);
+    expect(deployJob.match(/docker run --rm --network host \\\n/g)).toHaveLength(2);
+  });
+});
+
 describe('live E2E cleanup', () => {
   it('keeps cleanup eligible after an attempt fails or is cancelled', () => {
     const deployJob = job('deploy-answer-destroy');
@@ -123,30 +201,55 @@ describe('live E2E cleanup', () => {
     const haveHandle = "always() && steps.tailscale_handle.outputs.exists == 'true'";
     expect(deployJob).toContain(`if: ${haveHandle}\n        continue-on-error:`);
     expect(deployJob).toContain(`if: ${haveHandle} && steps.key_artifact.outcome != 'success'`);
-    const deploymentMarker = 'digitalocean-attempt-${{ github.run_attempt }}-${{ matrix.runtime }}';
-    const tailscaleHandle = 'tailscale-key-${{ github.run_attempt }}-${{ matrix.runtime }}';
-    expect(deployJob.indexOf(`name: ${deploymentMarker}`)).toBeGreaterThan(-1);
-    expect(deployJob.indexOf(`name: ${deploymentMarker}`)).toBeLessThan(deployJob.indexOf('id: deploy'));
-    expect(deployJob).toContain(`name: ${tailscaleHandle}`);
-    for (const [name, artifact, gatedSteps] of [
-      ['provider-cleanup', deploymentMarker, 1],
-      ['revoke-tailscale-key', tailscaleHandle, 2],
-    ] as const) {
-      const cleanupJob = job(name);
-      expect(cleanupJob).toContain('needs: [prepare, preflight, deploy-answer-destroy]');
-      expect(cleanupJob).toContain(
+    // One handle per runtime, replaced by a later attempt, so a partial re-run
+    // can still revoke the key.
+    const tailscaleHandle = 'tailscale-key-${{ matrix.runtime }}';
+    expect(deployJob).toContain(`name: ${tailscaleHandle}\n`);
+    expect(deployJob).toContain('overwrite: true');
+    for (const name of ['provider-cleanup', 'revoke-tailscale-key']) {
+      expect(job(name)).toContain('needs: [prepare, preflight, deploy-answer-destroy]');
+      expect(job(name)).toContain(
         "if: always() && needs.preflight.result == 'success' && needs.deploy-answer-destroy.result != 'skipped'",
       );
-      expect(cleanupJob).toContain(`ARTIFACT_NAME: ${artifact}`);
-      expect(cleanupJob.match(/if: steps.cleanup_artifact.outputs.exists == 'true'/g)).toHaveLength(gatedSteps);
+    }
+    const revokeJob = job('revoke-tailscale-key');
+    expect(revokeJob).toContain(`ARTIFACT_NAME: ${tailscaleHandle}\n`);
+    expect(revokeJob).toContain(`name: ${tailscaleHandle}\n`);
+    expect(revokeJob.split("if: steps.cleanup_artifact.outputs.exists == 'true'\n")).toHaveLength(3);
+  });
+
+  it.each([['', 0], ['-1', 1]])('sweeps every attempt of the run (failing sweep: %s)', (failing, status) => {
+    const tmp = mkdtempSync(join(tmpdir(), 'aideploy-e2e-sweep-'));
+    const scripts = join(tmp, 'cli/scripts');
+    const log = join(tmp, 'sweep.log');
+    try {
+      mkdirSync(scripts, { recursive: true });
+      writeFileSync(
+        join(scripts, 'digitalocean-e2e-cleanup.sh'),
+        '#!/bin/bash\necho "$1" >> "$SWEEP_LOG"\n[[ -z "$FAILING" || "$1" != *"$FAILING" ]]\n',
+      );
+      chmodSync(join(scripts, 'digitalocean-e2e-cleanup.sh'), 0o755);
+      const script = stepScript('provider-cleanup', 'exact-tag provider sweep and zero-billable-resource proof')
+        .replaceAll('${{ matrix.runtime }}', 'openclaw')
+        .replaceAll('${{ github.run_id }}', '42');
+      const result = spawnSync('/bin/bash', ['-c', script], {
+        cwd: tmp,
+        env: { PATH: process.env.PATH, GITHUB_RUN_ATTEMPT: '3', SWEEP_LOG: log, FAILING: failing },
+      });
+      expect(readFileSync(log, 'utf8')).toBe(
+        [1, 2, 3].map((attempt) => `adp-e2e-openclaw-42-${attempt}\n`).join(''),
+      );
+      expect(result.status).toBe(status);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  it('distinguishes a current-attempt artifact from absence and lookup failures', () => {
+  it('distinguishes the cleanup artifact from absence and lookup failures', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'aideploy-cleanup-artifact-'));
     const gh = join(tmp, 'gh');
     const output = join(tmp, 'output');
-    const artifact = 'tailscale-key-2-hermes';
+    const artifact = 'tailscale-key-hermes';
     try {
       writeFileSync(gh, `#!/bin/bash
 [[ "$*" == 'api --method GET repos/fixture/repo/actions/runs/42/artifacts -f name=${artifact}' ]] || exit 64
@@ -167,7 +270,7 @@ printf '%s' "$FIXTURE_RESPONSE"
           },
         });
       };
-      expect(lookup([{ name: 'tailscale-key-1-hermes', expired: false }]).status).toBe(0);
+      expect(lookup([{ name: 'tailscale-key-openclaw', expired: false }]).status).toBe(0);
       expect(readFileSync(output, 'utf8')).toBe('exists=false\n');
       expect(lookup([{ name: artifact, expired: false }]).status).toBe(0);
       expect(readFileSync(output, 'utf8')).toBe('exists=true\n');

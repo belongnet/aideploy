@@ -95,6 +95,69 @@ esac
       rmSync(fixture, { recursive: true, force: true });
     }
   });
+
+  const sweep = (fakeCurl: string) => {
+    const fixture = mkdtempSync(join(tmpdir(), 'aideploy-do-cleanup-'));
+    try {
+      writeFileSync(join(fixture, 'curl'), `#!/bin/sh\n${fakeCurl}`);
+      chmodSync(join(fixture, 'curl'), 0o755);
+      return spawnSync(join(cliRoot, 'scripts/digitalocean-e2e-cleanup.sh'), ['adp-oss-test01'], {
+        cwd: cliRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${fixture}:${process.env.PATH ?? ''}`,
+          FIXTURE: fixture,
+          DIGITALOCEAN_TOKEN: 'test-token',
+          DIGITALOCEAN_API_ROOT: 'https://api.example.test/v2',
+        },
+      });
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  };
+  const emptyAccount = `  *"/droplets?"*) printf '{"droplets":[],"links":{"pages":{}}}' ;;
+  *"/firewalls?"*) printf '{"firewalls":[],"links":{"pages":{}}}' ;;
+  *"/tags?"*) printf '{"tags":[],"links":{"pages":{}}}' ;;
+  *) exit 64 ;;
+esac
+`;
+
+  it.each([
+    ['an HTTP error', 'exit 22'],
+    ['an empty body', 'exit 0'],
+    ['a body without the list', `printf '{"id":"unauthorized"}'`],
+    ['a body that is not JSON', `printf '<html>'`],
+  ])('never reports a clean account when a listing returns %s', (_, response) => {
+    for (const listing of ['droplets', 'firewalls']) {
+      const result = sweep(`case " $* " in\n  *"/${listing}?"*) ${response} ;;\n${emptyAccount}`);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).not.toContain('PASS');
+    }
+  });
+
+  it('deletes a surviving droplet before reporting a clean account', () => {
+    const result = sweep(`case " $* " in
+  *" -X DELETE "*"/droplets/4242 "*) : > "$FIXTURE/deleted"; printf '204'; exit 0 ;;
+  *"/droplets?"*)
+    if [ ! -f "$FIXTURE/deleted" ]; then
+      printf '{"droplets":[{"id":4242,"tags":["aideploy-adp-oss-test01"]}],"links":{"pages":{}}}'
+      exit 0
+    fi ;;
+esac
+case " $* " in
+${emptyAccount}`);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Deleting surviving DigitalOcean droplets resource 4242');
+    expect(result.stdout).toContain('PASS');
+  });
+
+  it('still reports zero billable resources when tags cannot be listed', () => {
+    const result = sweep(`case " $* " in\n  *"/tags?"*) exit 22 ;;\n${emptyAccount}`);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('PASS (zero droplets or firewalls)');
+    expect(result.stderr).toContain('could not check for the non-billable per-run metadata tag');
+  });
 });
 
 describe('published deployment contract', () => {
@@ -386,7 +449,7 @@ describe('public workflows', () => {
       expect(guide).not.toMatch(/^\s*npx aideploy\b/m);
     }
     expect(selfHost).toContain('node cli/dist/index.js down <deploy-id>');
-    expect(readme).toContain('All 18 historical runs');
+    expect(readme).toContain('No run of the live E2E workflow has reached the deploy step');
   });
 
   it('fails the README quick start closed before executing unverified source', () => {

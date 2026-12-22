@@ -27,6 +27,18 @@ api_get() {
     "$url"
 }
 
+# The list functions run inside command substitutions, where bash drops errexit,
+# so they return every failure explicitly: an account that cannot be read must
+# never look empty.
+api_page() {
+  local payload
+  payload="$(api_get "$1")" && [ -n "$payload" ] || {
+    echo "DigitalOcean listing failed" >&2
+    return 1
+  }
+  printf '%s\n' "$payload"
+}
+
 api_delete() {
   local url="$1"
   local status
@@ -51,13 +63,15 @@ list_ids() {
     url="$API_ROOT/firewalls?per_page=200"
   fi
   while [ -n "$url" ]; do
-    payload="$(api_get "$url")"
+    payload="$(api_page "$url")" || return 1
     if [ "$kind" = "droplets" ]; then
-      jq -r --arg tag "$RESOURCE_TAG" '.droplets[]? | select(any(.tags[]?; . == $tag)) | .id' <<<"$payload"
+      jq -r --arg tag "$RESOURCE_TAG" 'if has("droplets") then .droplets[]? else error("no droplet list") end
+          | select(any(.tags[]?; . == $tag)) | .id' <<<"$payload" || return 1
     else
-      jq -r --arg name "$RESOURCE_NAME" '.firewalls[]? | select(.name == $name) | .id' <<<"$payload"
+      jq -r --arg name "$RESOURCE_NAME" 'if has("firewalls") then .firewalls[]? else error("no firewall list") end
+          | select(.name == $name) | .id' <<<"$payload" || return 1
     fi
-    next="$(jq -r '.links.pages.next // empty' <<<"$payload")"
+    next="$(jq -r '.links.pages.next // empty' <<<"$payload")" || return 1
     if [ -n "$next" ] && [[ "$next" != "$API_ROOT/"* && "$next" != "$API_ROOT?"* ]]; then
       echo "DigitalOcean returned an unexpected pagination URL" >&2
       return 1
@@ -70,9 +84,10 @@ list_tag() {
   local url payload next
   url="$API_ROOT/tags?per_page=200"
   while [ -n "$url" ]; do
-    payload="$(api_get "$url")"
-    jq -r --arg tag "$RESOURCE_TAG" '.tags[]? | select(.name == $tag) | .name' <<<"$payload"
-    next="$(jq -r '.links.pages.next // empty' <<<"$payload")"
+    payload="$(api_page "$url")" || return 1
+    jq -r --arg tag "$RESOURCE_TAG" 'if has("tags") then .tags[]? else error("no tag list") end
+        | select(.name == $tag) | .name' <<<"$payload" || return 1
+    next="$(jq -r '.links.pages.next // empty' <<<"$payload")" || return 1
     if [ -n "$next" ] && [[ "$next" != "$API_ROOT/"* && "$next" != "$API_ROOT?"* ]]; then
       echo "DigitalOcean returned an unexpected pagination URL" >&2
       return 1
@@ -83,7 +98,8 @@ list_tag() {
 
 delete_survivors() {
   local kind="$1"
-  local id
+  local ids id
+  ids="$(list_ids "$kind")"
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     [[ "$id" =~ ^[0-9a-f-]+$ ]] || {
@@ -92,7 +108,7 @@ delete_survivors() {
     }
     echo "Deleting surviving DigitalOcean $kind resource $id ($RESOURCE_NAME)"
     api_delete "$API_ROOT/$kind/$id"
-  done < <(list_ids "$kind")
+  done <<<"$ids"
 }
 
 delete_survivors droplets
@@ -104,7 +120,11 @@ for _ in $(seq 1 30); do
   if [ -z "$droplet_ids" ] && [ -z "$firewall_ids" ]; then
     # The per-run tag is non-billable. Delete it when the cleanup credential
     # permits that, but never misreport metadata permission as leaked compute.
-    tag="$(list_tag)"
+    if ! tag="$(list_tag)"; then
+      echo "DigitalOcean billable-resource cleanup: PASS (zero droplets or firewalls)"
+      echo "WARNING: could not check for the non-billable per-run metadata tag" >&2
+      exit 0
+    fi
     if [ -z "$tag" ]; then
       echo "DigitalOcean billable-resource cleanup: PASS (zero droplets or firewalls; per-run metadata tag absent)"
       exit 0

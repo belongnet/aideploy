@@ -29,8 +29,8 @@ managed operations.
 - **It runs in your cloud account.** You own the VM, data, runtime state, and
   cloud bill. The agent is not trapped inside somebody else's chat SaaS.
 - **A deploy is not “done” because a VM exists.** aideploy waits for the real
-  runtime, model path, Telegram path, and private browser surface to become
-  usable before it reports success.
+  runtime, a live model reply, and the private browser surface before it reports
+  success. To check Telegram, send your bot a message.
 - **Private by default.** Runtime and dashboard ports stay on loopback and are
   exposed to your devices through Tailscale Serve HTTPS. The public self-host
   path needs only two tailnet nodes: your device and the VM.
@@ -161,11 +161,11 @@ node cli/dist/index.js up --runtime openclaw --region nyc3
 # node cli/dist/index.js up --runtime hermes --region nyc3
 ```
 
-The CLI validates credentials, region, server size, Tailscale prerequisites,
-and the live DigitalOcean account **before** it creates billable resources. It
-then downloads checksum-verified OpenTofu, creates one tagged VM, installs the
-selected runtime, waits for a live AI response and private HTTPS surface, and
-prints the browser sign-in plus a Telegram test.
+The CLI checks each credential's format, the region, server size, Tailscale
+prerequisites, and your live DigitalOcean account **before** it creates billable
+resources. It then downloads checksum-verified OpenTofu, creates one tagged VM,
+installs the selected runtime, waits for a live AI response and private HTTPS
+surface, and prints the browser sign-in plus a Telegram test to try.
 
 ```bash
 # From the checkout, with DIGITALOCEAN_TOKEN already set in your environment:
@@ -348,10 +348,10 @@ Report vulnerabilities privately through GitHub or
 
 DigitalOcean and Telegram are the public self-host beta path. Pull request CI
 runs CLI tests, OpenTofu validation, and boot smoke checks for OpenClaw and
-Hermes. All 18 historical runs of the live E2E workflow stopped before
-deployment. The full DigitalOcean deploy, private access, Telegram reply, and
-teardown sequence remains unverified by live E2E. Maintainers can start that
-workflow manually in the protected `e2e` environment.
+Hermes. No run of the live E2E workflow has reached the deploy step yet, so the
+full DigitalOcean deploy, private access, Telegram reply, and teardown sequence
+remains unverified by live E2E. Maintainers can start that workflow manually in
+the protected `e2e` environment.
 
 The repository intentionally began with one clean, source-only root commit on
 August 24, 2026. Importing the private product monorepo's historical objects

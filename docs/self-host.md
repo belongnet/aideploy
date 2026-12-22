@@ -11,9 +11,9 @@ arm64), install Git, curl, Node.js 22 or newer, npm, and Cosign 3. Follow the
 README’s signed source installation and run the commands below from the
 `aideploy` checkout. [Signed source install](../README.md#install-from-signed-source)
 
-CI exercises both runtime boot paths and validates the OpenTofu module. All 18
-historical live E2E runs stopped before deployment, so the full DigitalOcean
-lifecycle remains unverified by that workflow.
+CI exercises both runtime boot paths and validates the OpenTofu module. No live
+E2E run has reached the deploy step yet, so the full DigitalOcean lifecycle
+remains unverified by that workflow.
 
 Create a read/write DigitalOcean token, an OpenAI, Anthropic, or Kimi API key, a bot
 token from Telegram's BotFather, and a one-off Tailscale auth key (leave
