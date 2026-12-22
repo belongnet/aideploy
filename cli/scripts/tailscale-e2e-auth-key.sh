@@ -39,11 +39,9 @@ mint() {
     -H 'Content-Type: application/json' \
     --data "$payload" \
     "$API_ROOT/tailnet/-/keys")"
-  key_id="$(jq -er '.id | select(type == "string" and length > 0)' <<<"$response")"
-  auth_key="$(jq -er '.key | select(type == "string" and startswith("tskey-"))' <<<"$response")"
+  key_id="$(jq -er '.id | select(type == "string" and test("^[A-Za-z0-9_-]+$"))' <<<"$response")"
 
-  # Export the cleanup handle before the credential so an interrupted caller
-  # can still revoke a key that was successfully created.
+  # Save the cleanup handle even if the returned credential fails validation.
   printf 'key_id=%s\n' "$key_id" >>"$GITHUB_OUTPUT"
   if [ -n "${TAILSCALE_KEY_ID_FILE:-}" ]; then
     umask 077
@@ -51,6 +49,7 @@ mint() {
     printf '%s\n' "$key_id" >"$TAILSCALE_KEY_ID_FILE.tmp.$$"
     mv "$TAILSCALE_KEY_ID_FILE.tmp.$$" "$TAILSCALE_KEY_ID_FILE"
   fi
+  auth_key="$(jq -er '.key | select(type == "string" and startswith("tskey-"))' <<<"$response")"
   printf '::add-mask::%s\n' "$auth_key"
   printf 'auth_key=%s\n' "$auth_key" >>"$GITHUB_OUTPUT"
 }
@@ -58,12 +57,19 @@ mint() {
 revoke() {
   local key_id="${1:?usage: tailscale-e2e-auth-key.sh revoke <key-id>}"
   [[ "$key_id" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "invalid Tailscale key id" >&2; return 2; }
-  local token
+  local token status
   token="$(oauth_token)"
-  curl -fsS --retry 3 --retry-all-errors \
+  status="$(curl -sS --retry 3 --retry-all-errors \
+    --output /dev/null --write-out '%{http_code}' \
     -X DELETE \
     -H "Authorization: Bearer $token" \
-    "$API_ROOT/tailnet/-/keys/$key_id" >/dev/null
+    "$API_ROOT/tailnet/-/keys/$key_id")"
+  # 404 means the key is already gone, for example because the cleanup job of an
+  # earlier attempt revoked it.
+  case "$status" in
+    200|204|404) ;;
+    *) echo "Tailscale key revocation failed with HTTP $status" >&2; return 1 ;;
+  esac
 }
 
 case "${1:-}" in

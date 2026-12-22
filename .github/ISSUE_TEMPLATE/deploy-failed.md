@@ -1,6 +1,6 @@
 ---
 name: Deploy failed (golden path)
-about: npx aideploy up did not end with a running agent
+about: A self-host deployment did not end with a running agent
 labels: golden-path
 ---
 
@@ -14,7 +14,7 @@ labels: golden-path
 paste here
 ```
 
-**`aideploy doctor` output:**
+**`node cli/dist/index.js doctor` output from the source checkout:**
 
 ```
 paste here

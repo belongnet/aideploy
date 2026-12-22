@@ -49,10 +49,8 @@ async def probe(deploy_id: str) -> None:
             raise RuntimeError("E2E_TG_SESSION is not an authorized Telegram user session")
         me = await client.get_me()
         if me is None or int(me.id) != expected_user_id:
-            actual = "unknown" if me is None else str(me.id)
-            raise RuntimeError(
-                f"E2E_TG_CHAT_ID does not match the Telegram user session (expected {expected_user_id}, got {actual})"
-            )
+            # These logs are public: never print either account id.
+            raise RuntimeError("E2E_TG_CHAT_ID does not match the Telegram user session")
 
         bot = await client.get_entity(bot_username)
         nonce = f"AIDEPLOY_READY_{deploy_id}_{int(time.time())}"

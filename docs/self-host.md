@@ -4,7 +4,16 @@ The default OpenClaw path and the alternate Hermes Agent path are both beta.
 The public CLI currently supports Telegram only; messaging choices in the
 aideploy.co web wizard do not imply support in this self-hosted CLI.
 
-## 1. Prepare the four credentials
+## 1. Install the beta CLI and prepare credentials
+
+Version `0.4.2-beta.10` is unpublished on npm. On macOS or Linux (amd64 or
+arm64), install Git, curl, Node.js 22 or newer, npm, and Cosign 3. Follow the
+README’s signed source installation and run the commands below from the
+`aideploy` checkout. [Signed source install](../README.md#install-from-signed-source)
+
+CI exercises both runtime boot paths and validates the OpenTofu module. No live
+E2E run has reached the deploy step yet, so the full DigitalOcean lifecycle
+remains unverified by that workflow.
 
 Create a read/write DigitalOcean token, an OpenAI, Anthropic, or Kimi API key, a bot
 token from Telegram's BotFather, and a one-off Tailscale auth key (leave
@@ -16,17 +25,18 @@ automation, set `DIGITALOCEAN_TOKEN`, `AIDEPLOY_AI_PROVIDER`,
 `AIDEPLOY_AI_KEY`, `AIDEPLOY_TG_TOKEN`, `AIDEPLOY_TG_USER_ID`, and
 `AIDEPLOY_TS_KEY`, then pass either `--yes-telemetry` or `--no-telemetry`.
 
-Install Tailscale on the device where you will open the browser URL and sign
-that device into the same tailnet. The deployment adds exactly one cloud VM to
-that tailnet. MagicDNS and Tailscale HTTPS certificates must be enabled for the
-tailnet; the CLI checks both before creating paid resources.
+Install Tailscale on the machine running the CLI, make sure `tailscale` is on
+your `PATH`, and sign in. Sign any device that will open the browser URL into
+the same tailnet. The deployment adds one cloud VM to that tailnet. The CLI
+checks that MagicDNS and Tailscale HTTPS certificates are enabled before
+creating paid resources.
 
 ## 2. Deploy
 
 ```bash
-npx aideploy up --runtime openclaw --region nyc3
+node cli/dist/index.js up --runtime openclaw --region nyc3
 # or
-npx aideploy up --runtime hermes --region nyc3
+node cli/dist/index.js up --runtime hermes --region nyc3
 ```
 
 To resume an interrupted deployment, rerun the same CLI version and command
@@ -70,12 +80,22 @@ messages to the agent. Open the bot and send `/start`, then send a normal prompt
 
 ## 3. Diagnose or remove
 
+From the source checkout, set `DIGITALOCEAN_TOKEN` in your environment and run
+`node cli/dist/index.js doctor` to find the deployment. To inspect the VM, open
+a Tailscale SSH session and run the status and log commands inside it.
+
 ```bash
-npx aideploy doctor
 tailscale ssh root@aideploy-<deploy-id>
 sudo cat /var/lib/aideploy/status.json
 sudo tail -200 /var/log/aideploy-bootstrap.log
-npx aideploy down <deploy-id>
+```
+
+This beta prints an npm teardown command. Exit the SSH session and run the
+source teardown command from the checkout for the CLI version that created the
+deployment.
+
+```bash
+node cli/dist/index.js down <deploy-id>
 ```
 
 `doctor` lists every droplet carrying both the generic `aideploy` tag and its

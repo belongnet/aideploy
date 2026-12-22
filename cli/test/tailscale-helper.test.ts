@@ -25,9 +25,9 @@ printf '%s\\n' "$*" >>"$FAKE_CURL_LOG"
 if [[ "$*" == *'/oauth/token'* ]]; then
   printf '{"access_token":"oauth-test-token"}'
 elif [[ "$*" == *'-X DELETE'* ]]; then
-  printf '{}'
+  printf '%s' "\${FAKE_DELETE_STATUS:-200}"
 else
-  printf '{"id":"key-123","key":"${fakeAuthKey}"}'
+  printf '{"id":"key-123","key":"%s"}' "\${FAKE_AUTH_KEY:-${fakeAuthKey}}"
 fi
 `
     );
@@ -62,5 +62,43 @@ fi
     const revoke = spawnSync('bash', [helper, 'revoke', 'key-123'], { env, encoding: 'utf8' });
     expect(revoke.status).toBe(0);
     expect(readFileSync(curlLog, 'utf8')).toContain('-X DELETE');
+  });
+
+  it.each([['204', true], ['404', true], ['403', false], ['500', false]])(
+    'treats HTTP %s from key deletion as revoked: %s',
+    (status, revoked) => {
+      const revoke = spawnSync('bash', [helper, 'revoke', 'key-123'], {
+        encoding: 'utf8',
+        env: {
+          PATH: `${temp}${delimiter}${process.env.PATH}`,
+          FAKE_CURL_LOG: join(temp, 'curl.log'),
+          FAKE_DELETE_STATUS: status,
+          TS_OAUTH_CLIENT_ID: 'client-id',
+          TS_OAUTH_CLIENT_SECRET: 'client-secret',
+        },
+      });
+      expect(revoke.status === 0).toBe(revoked);
+    },
+  );
+
+  it('keeps the minted key id when the credential is unusable', () => {
+    const output = join(temp, 'github-output');
+    const keyIdFile = join(temp, 'cleanup', 'tailscale-key-id');
+    const mint = spawnSync('bash', [helper, 'mint'], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${temp}${delimiter}${process.env.PATH}`,
+        GITHUB_OUTPUT: output,
+        TAILSCALE_KEY_ID_FILE: keyIdFile,
+        FAKE_CURL_LOG: join(temp, 'curl.log'),
+        FAKE_AUTH_KEY: 'invalid-fixture-key',
+        TS_OAUTH_CLIENT_ID: 'client-id',
+        TS_OAUTH_CLIENT_SECRET: 'client-secret',
+      },
+    });
+    expect(mint.status).not.toBe(0);
+    expect(mint.stdout).toBe('');
+    expect(readFileSync(output, 'utf8')).toBe('key_id=key-123\n');
+    expect(readFileSync(keyIdFile, 'utf8')).toBe('key-123\n');
   });
 });
