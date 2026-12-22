@@ -92,7 +92,7 @@ describe('down', () => {
     const exec = jest.fn() as any;
     await expect(
       down('adp-version1', { exec, assetsDir: assets, cliVersion: '0.4.2-beta.2' })
-    ).rejects.toThrow(/npx aideploy@0\.4\.2-beta\.1 down adp-version1/);
+    ).rejects.toThrow(/release v0\.4\.2-beta\.1 from source and run `node cli\/dist\/index\.js down adp-version1`/);
     expect(exec).not.toHaveBeenCalled();
   });
 });

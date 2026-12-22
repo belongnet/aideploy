@@ -37,6 +37,15 @@ function cliVersion(): string {
   }
 }
 
+/**
+ * A command that runs this same copy of the CLI. `aideploy` is not on npm and a
+ * source install puts nothing on PATH, so printed commands name the entry file.
+ */
+export function selfCommand(args: string, entry = fileURLToPath(import.meta.url)): string {
+  const quoted = /^[\w./-]+$/.test(entry) ? entry : `'${entry.replaceAll("'", `'\\''`)}'`;
+  return `node ${quoted} ${args}`;
+}
+
 const HELP = `aideploy — production deployment kit for OpenClaw and Hermes agents, on your own cloud
 
 Usage:
@@ -98,7 +107,7 @@ export async function main(
       process.stderr.write(
         `\nInterrupted safely (${err.signal}). Any deployment checkpoint and state were kept private. ` +
           'If a deployment id was printed, rerun with `--deploy-id <that-id>` to resume it, ' +
-          'or run `aideploy down <that-id>` to remove it.\n'
+          `or run \`${selfCommand('down <that-id>')}\` to remove it.\n`
       );
       return err.exitCode;
     }
@@ -267,7 +276,7 @@ async function cmdUp(rest: string[], signal?: AbortSignal): Promise<number> {
     } else {
       completionLines.push(`  Saved privately:  ${result.accessFile}`);
     }
-    completionLines.push(`  Teardown: npx aideploy@${cliVersion()} down ${result.deployId}`, '');
+    completionLines.push(`  Teardown: ${selfCommand(`down ${result.deployId}`)}`, '');
     process.stdout.write(completionLines.join('\n'));
     return 0;
   } finally {
