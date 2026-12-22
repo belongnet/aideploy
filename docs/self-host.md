@@ -90,9 +90,9 @@ sudo cat /var/lib/aideploy/status.json
 sudo tail -200 /var/log/aideploy-bootstrap.log
 ```
 
-This beta prints an npm teardown command. Exit the SSH session and run the
-source teardown command from the checkout for the CLI version that created the
-deployment.
+Exit the SSH session and run the source teardown command from the checkout for
+the CLI version that created the deployment. v0.4.2-beta.10 prints an `npx`
+teardown command instead; it fails because the package is not on npm.
 
 ```bash
 node cli/dist/index.js down <deploy-id>

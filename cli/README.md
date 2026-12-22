@@ -29,8 +29,9 @@ node cli/dist/index.js doctor
 ```
 
 Use the source checkout for the CLI version that created the deployment when
-resuming or tearing it down. The beta’s printed npm teardown command requires
-a published npm release. Blue/green upgrades use a new deploy ID.
+resuming or tearing it down. v0.4.2-beta.10 prints an `npx` teardown command,
+which fails because the package is not on npm. Blue/green upgrades use a new
+deploy ID.
 
 After a successful teardown, the CLI scrubs local browser credentials,
 cloud/AI/messaging credentials, OpenTofu state, and provider cache, retaining

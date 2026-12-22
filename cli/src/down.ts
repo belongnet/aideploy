@@ -51,7 +51,8 @@ export async function down(deployId: string, deps: DownDeps = {}): Promise<void>
   if (deps.cliVersion && cfg.cliVersion !== deps.cliVersion) {
     throw new UserError(
       `Refusing to destroy ${deployId} with aideploy@${deps.cliVersion}: its state was created by aideploy@${cfg.cliVersion}. ` +
-        `Run \`npx aideploy@${cfg.cliVersion} down ${deployId}\` so teardown uses the matching infrastructure assets.`
+        `Build release v${cfg.cliVersion} from source and run \`node cli/dist/index.js down ${deployId}\` there, ` +
+        'so teardown uses the matching infrastructure assets.'
     );
   }
   for (const required of ['deploy.auto.tfvars.json', 'secrets.auto.tfvars.json']) {
